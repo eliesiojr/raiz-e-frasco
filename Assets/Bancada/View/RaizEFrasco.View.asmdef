@@ -1,0 +1,5 @@
+{
+    "name": "RaizEFrasco.View",
+    "rootNamespace": "RaizEFrasco.View",
+    "references": ["RaizEFrasco.Core", "Unity.InputSystem"]
+}
