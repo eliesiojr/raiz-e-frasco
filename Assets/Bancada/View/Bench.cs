@@ -22,6 +22,7 @@ namespace RaizEFrasco.View
         const float BellowsX = 5.7f, HandleTop = -1.7f, Stroke = 1.2f, FireY = -3.1f;
         static readonly Vector2 HeatAt = new Vector2(2.85f, -2.1f);
         static readonly Vector2 SignAt = new Vector2(-2.75f, -4.05f);
+        static readonly Vector2 SpoonRest = CauldronAt + new Vector2(0.6f, 0f);
         static readonly Color Water = Art.Rgb(0x4a7f8c);
 
         static readonly Ingredient[] Plants = { Ingredient.Pimenta, Ingredient.Barbatimao, Ingredient.Maracuja, Ingredient.Embauba };
@@ -85,7 +86,7 @@ namespace RaizEFrasco.View
         {
             public SpriteRenderer View;
             public Vector2 Velocity;
-            public float Gravity, Life, MaxLife, Size, Grow;
+            public float Gravity, Life, MaxLife, Size, Grow, Alpha;
         }
         readonly Particle[] particles = new Particle[90];
         int nextParticle;
@@ -156,7 +157,7 @@ namespace RaizEFrasco.View
             mesh.characterSize = height * 1.35f * 10f / 64f; // a VT323 é miúda para o corpo dela
             mesh.anchor = TextAnchor.MiddleCenter;
             mesh.alignment = TextAlignment.Center;
-            mesh.color = color;
+            mesh.color = color.linear; // o texto não passa pela correção de cor dos sprites
             mesh.text = text;
             var renderer = mesh.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = font.material;
@@ -265,7 +266,7 @@ namespace RaizEFrasco.View
                 swirl[i] = Put(dotSprite, CauldronAt, Detail);
                 swirl[i].transform.localScale = new Vector3(0.9f, 0.4f, 1f);
             }
-            spoon = Put(Art.Load("colher", 0.33f, 0.17f), CauldronAt + new Vector2(0.6f, 0f), Tools).transform;
+            spoon = Put(Art.Load("colher", 0.33f, 0.17f), SpoonRest, Tools).transform;
 
             Put(Art.Load("placa"), SignAt, Item);
             Write("Esvaziar", SignAt, 0.3f, Label, Art.Rgb(0xfff0d0));
@@ -537,6 +538,7 @@ namespace RaizEFrasco.View
             Vector2 before = spoon.position;
             float travel = 0f;
             if (hold == Hold.Spoon) travel = DragTool(spoon, ClampEllipse(mouse, CauldronAt, 1.15f, 0.2f), dt);
+            else spoon.position = Vector2.Lerp(before, SpoonRest, Smooth(5f, dt));
             float speed = dt > 0f ? travel / dt : 0f;
             brew.Stir(travel * 0.35f);
 
@@ -637,7 +639,7 @@ namespace RaizEFrasco.View
                 sounds.Play(sounds.Puff, 0.5f);
                 for (int i = 0; i < 14; i++)
                     Emit(CauldronAt + new Vector2(Random.Range(-0.9f, 0.9f), 0f), new Vector2(Random.Range(-0.4f, 0.4f), Random.Range(0.5f, 1.4f)),
-                        0f, Random.Range(0.8f, 1.4f), 1.5f, new Color(0.6f, 0.6f, 0.6f, 0.8f), 1.5f);
+                        0f, Random.Range(0.8f, 1.4f), 1.5f, new Color(0.62f, 0.56f, 0.5f, 0.35f), 1.5f);
                 return;
             }
             if (potionTime >= 0f) Store();
@@ -756,6 +758,7 @@ namespace RaizEFrasco.View
             p.Life = p.MaxLife = life;
             p.Size = size;
             p.Grow = grow;
+            p.Alpha = color.a;
             p.View.transform.position = at;
             p.View.transform.localScale = Vector3.one * size;
             p.View.color = color;
@@ -783,7 +786,7 @@ namespace RaizEFrasco.View
                 p.View.transform.position += (Vector3)(p.Velocity * dt);
                 p.View.transform.localScale = Vector3.one * (p.Size + p.Grow * (p.MaxLife - p.Life));
                 var color = p.View.color;
-                color.a = Mathf.Clamp01(p.Life / p.MaxLife * 2f);
+                color.a = p.Alpha * Mathf.Clamp01(p.Life / p.MaxLife * 2f);
                 p.View.color = color;
             }
 
