@@ -117,7 +117,7 @@ namespace RaizEFrasco.View
             if (FindAnyObjectByType<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
             sounds = new Sounds(gameObject);
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = Resources.Load<Font>("Bancada/VT323");
             // o material padrão do modelo 2D fica preto em cena sem luz
             var shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
             unlit = new Material(shader != null ? shader : Shader.Find("Sprites/Default"));
@@ -153,7 +153,7 @@ namespace RaizEFrasco.View
             mesh.transform.localPosition = at;
             mesh.font = font;
             mesh.fontSize = 64;
-            mesh.characterSize = height * 10f / 64f;
+            mesh.characterSize = height * 1.35f * 10f / 64f; // a VT323 é miúda para o corpo dela
             mesh.anchor = TextAnchor.MiddleCenter;
             mesh.alignment = TextAlignment.Center;
             mesh.color = color;
@@ -168,7 +168,7 @@ namespace RaizEFrasco.View
 
         void BuildMap()
         {
-            var ink = Art.Rgb(0x4a2e1c);
+            var ink = Art.Rgb(0x24120a);
             Put(Art.Load("mapa"), MapCentre, Furniture);
             Put(Art.Ring(0.3f, 0.3f, ink, Art.ArtPpu), MapCentre, Detail);
 
@@ -183,11 +183,11 @@ namespace RaizEFrasco.View
                 fill.color = new Color(colors[i].r, colors[i].g, colors[i].b, 0.35f);
                 Put(Art.Ring(outer, outer, colors[i], Art.ArtPpu), Vector2.zero, Detail, view.transform);
                 Put(Art.Ellipse(0.16f, 0.16f, colors[i], Art.ArtPpu), Vector2.zero, Detail, view.transform);
-                Write(brew.Effects[i].Name, new Vector2(0f, -0.48f), 0.3f, Label, colors[i], view.transform);
+                Write(brew.Effects[i].Name, new Vector2(0f, -0.48f), 0.32f, Label, ink, view.transform);
                 view.SetActive(brew.Effects[i].Discovered);
                 effectViews[i] = view;
             }
-            unknownHint = Write("?", OnMap(new N(0.4f, -2.6f)), 0.6f, Label, new Color(0.29f, 0.18f, 0.11f, 0.55f)).gameObject;
+            unknownHint = Write("?", OnMap(new N(0.4f, -2.6f)), 0.6f, Label, ink).gameObject;
 
             for (int i = 0; i < pathDots.Length; i++)
             {
@@ -270,7 +270,7 @@ namespace RaizEFrasco.View
             Put(Art.Load("placa"), SignAt, Item);
             Write("Esvaziar", SignAt, 0.3f, Label, Art.Rgb(0xfff0d0));
 
-            Put(Art.Box(0.45f, 2.2f, Art.Rgb(0x2b1c14), 2), HeatAt, Item);
+            Put(Art.Load("calor"), HeatAt, Item);
             heatFill = Put(Art.Box(0.25f, 2f, Color.white, 0), HeatAt, Item + 1);
             Write("Calor", HeatAt + new Vector2(0f, 1.3f), 0.24f, Label, Art.Rgb(0xf0dfc0));
         }
@@ -298,8 +298,8 @@ namespace RaizEFrasco.View
                 particles[i].View.enabled = false;
             }
             hint = Write("", new Vector2(0f, -4.6f), 0.3f, Label, cream);
-            notice = Write("Nada aqui: leve a poção até um círculo", new Vector2(4.4f, 0.1f), 0.32f, Banner + 1, cream);
-            discovery = Write("", new Vector2(-5.3f, 4.3f), 0.4f, Banner + 1, Art.Rgb(0x4a2e1c));
+            notice = Write("Nada aqui: leve a poção até um círculo", new Vector2(5f, 0.1f), 0.32f, Banner + 1, cream);
+            discovery = Write("", new Vector2(-5.3f, 4.3f), 0.4f, Banner + 1, Art.Rgb(0x24120a));
             notice.gameObject.SetActive(false);
             discovery.gameObject.SetActive(false);
 
@@ -574,7 +574,7 @@ namespace RaizEFrasco.View
             if (bubbleWait <= 0f)
             {
                 bubbleWait = 0.4f;
-                Emit(CauldronAt + new Vector2(Random.Range(-1.1f, 1.1f), Random.Range(-0.12f, 0.12f)), new Vector2(0f, 0.3f), 0f, 0.5f, 0.6f, light, 0.6f);
+                Emit(CauldronAt + new Vector2(Random.Range(-1.1f, 1.1f), Random.Range(-0.12f, 0.12f)), new Vector2(0f, 0.3f), 0f, 0.5f, 0.6f, light, 0.6f, Item);
             }
             Fade(sounds.Bubble, Mathf.Clamp01(speed / 6f) * 0.35f + brew.Heat * 0.1f, 6f);
         }
@@ -747,7 +747,7 @@ namespace RaizEFrasco.View
             return 1f + 2.7f * u * u * u + 1.7f * u * u;
         }
 
-        void Emit(Vector2 at, Vector2 velocity, float gravity, float life, float size, Color color, float grow = 0f)
+        void Emit(Vector2 at, Vector2 velocity, float gravity, float life, float size, Color color, float grow = 0f, int order = Effects)
         {
             ref var p = ref particles[nextParticle];
             nextParticle = (nextParticle + 1) % particles.Length;
@@ -759,6 +759,7 @@ namespace RaizEFrasco.View
             p.View.transform.position = at;
             p.View.transform.localScale = Vector3.one * size;
             p.View.color = color;
+            p.View.sortingOrder = order;
             p.View.enabled = true;
         }
 
