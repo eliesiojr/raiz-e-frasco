@@ -21,7 +21,7 @@ namespace RaizEFrasco.View
         const float FoldsBottom = -3.25f, FoldsHeight = 52f / Art.ArtPpu;
         const float BellowsX = 5.7f, HandleTop = -1.7f, Stroke = 1.2f, FireY = -3.1f;
         static readonly Vector2 HeatAt = new Vector2(2.85f, -2.1f);
-        static readonly Vector2 SignAt = new Vector2(-2.75f, -4.05f);
+        static readonly Vector2 SignAt = new Vector2(-2.75f, -4.05f), ClearAt = new Vector2(-5.6f, -4.05f);
         static readonly Vector2 SpoonRest = CauldronAt + new Vector2(0.6f, 0f);
         static readonly Color Water = Art.Rgb(0x4a7f8c);
 
@@ -268,7 +268,10 @@ namespace RaizEFrasco.View
             }
             spoon = Put(Art.Load("colher", 0.33f, 0.17f), SpoonRest, Tools).transform;
 
-            Put(Art.Load("placa"), SignAt, Item);
+            var sign = Art.Load("placa");
+            Put(sign, SignAt, Item);
+            Put(sign, ClearAt, Item);
+            Write("Limpar", ClearAt, 0.3f, Label, Art.Rgb(0xfff0d0));
             Write("Esvaziar", SignAt, 0.3f, Label, Art.Rgb(0xfff0d0));
 
             Put(Art.Load("calor"), HeatAt, Item);
@@ -385,6 +388,14 @@ namespace RaizEFrasco.View
             Vector2 head = pestle.position;
             if (InBox(mouse, head.x + 0.5f, head.y + 0.6f, 0.75f, 0.85f)) hold = Hold.Pestle;
             else if (mortarPlant >= 0 && ClampEllipse(mouse, MortarAt, 1.3f, 0.75f) == mouse) { hold = Hold.Contents; SetContentsOrder(Held); }
+            else if (InBox(mouse, ClearAt.x, ClearAt.y, 0.8f, 0.3f))
+            {
+                if (mortarPlant < 0) return;
+                Burst(MortarAt, Art.Rgb(PlantHex[mortarPlant]), 12, 2.5f, 8f, 0.45f);
+                mortarPlant = -1;
+                grinder.Reset();
+                sounds.Play(sounds.Pop);
+            }
             else if (InBox(mouse, SignAt.x, SignAt.y, 0.8f, 0.3f))
             {
                 brew.Empty();
