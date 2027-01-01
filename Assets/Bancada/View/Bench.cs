@@ -18,7 +18,7 @@ namespace RaizEFrasco.View
         static readonly Vector2 MortarAt = new Vector2(-5.6f, -1.9f);
         static readonly Vector2 PestleRest = new Vector2(-3.75f, -3.2f);
         static readonly Vector2 CauldronAt = new Vector2(0.06f, -0.4f);
-        const float FoldsBottom = -3.25f, FoldsHeight = 52f / Art.ArtPpu;
+        const float FoldsBottom = -3.25f, FoldsHeight = 104f / Art.ArtPpu;
         const float BellowsX = 5.7f, HandleTop = -1.7f, Stroke = 1.2f, FireY = -3.1f;
         static readonly Vector2 HeatAt = new Vector2(2.85f, -2.1f);
         static readonly Vector2 SignAt = new Vector2(-2.75f, -4.05f), ClearAt = new Vector2(-5.6f, -4.05f);
@@ -63,7 +63,9 @@ namespace RaizEFrasco.View
 
         // cauldron
         Transform spoon;
-        SpriteRenderer liquid;
+        SpriteRenderer liquid, foam, glow;
+        Sprite bubbleSprite;
+        float foamWait;
         Color liquidTarget = Water;
         readonly SpriteRenderer[] swirl = new SpriteRenderer[8];
         readonly SpriteRenderer[] ripples = new SpriteRenderer[6];
@@ -73,8 +75,9 @@ namespace RaizEFrasco.View
 
         // bellows
         Transform handle, folds;
-        float squeeze, squeezeTarget, sparkWait;
-        SpriteRenderer heatFill, fire;
+        float squeeze, squeezeTarget, sparkWait, emberWait;
+        SpriteRenderer heatFill, fire, fireGlow;
+        Sprite glowSprite;
 
         // map
         Transform marker;
@@ -264,6 +267,12 @@ namespace RaizEFrasco.View
             fire = Put(Art.Load("fogo", 0.5f, mouth), CauldronAt, Inner);
             liquid = Put(Art.Load("liquido"), CauldronAt, Surface);
             liquid.color = Water;
+            foam = Put(Art.Load("espuma"), CauldronAt, Surface + 1);
+            bubbleSprite = Art.Load("bolha");
+            glowSprite = Art.Load("brilho");
+            glow = Glow(CauldronAt + new Vector2(0f, 0.35f), 4.2f, 1.9f, Detail);
+            // abaixo das placas e da barra de calor (Item), acima da panela
+            fireGlow = Glow(new Vector2(CauldronAt.x, FireY), 5f, 2.2f, Item - 1);
             var ring = Art.Ring(0.9f, 0.27f, Color.white, Art.ArtPpu);
             for (int i = 0; i < ripples.Length; i++) { ripples[i] = Put(ring, CauldronAt, Detail); ripples[i].enabled = false; rippleAge[i] = 1f; }
             for (int i = 0; i < swirl.Length; i++)
@@ -282,6 +291,13 @@ namespace RaizEFrasco.View
             Put(Art.Load("calor"), HeatAt, Item);
             heatFill = Put(Art.Box(0.25f, 2f, Color.white, 0), HeatAt, Item + 1);
             Write("Calor", HeatAt + new Vector2(0f, 1.3f), 0.24f, Label, Art.Rgb(0xf0dfc0));
+        }
+
+        SpriteRenderer Glow(Vector2 at, float width, float height, int order)
+        {
+            var view = Put(glowSprite, at, order);
+            view.transform.localScale = new Vector3(width * Art.ArtPpu / glowSprite.texture.width, height * Art.ArtPpu / glowSprite.texture.height, 1f);
+            return view;
         }
 
         void BuildBellows()
@@ -314,8 +330,8 @@ namespace RaizEFrasco.View
 
             potionBanner = new GameObject("banner");
             potionBanner.transform.SetParent(transform, false);
-            potionBanner.transform.localPosition = new Vector2(CauldronAt.x, 1.5f);
-            Put(Art.Box(6f, 0.8f, Art.Rgb(0x6b3d22)), Vector2.zero, Banner, potionBanner.transform);
+            potionBanner.transform.localPosition = new Vector2(CauldronAt.x + 1.1f, 1.5f);
+            Put(Art.Load("faixa"), Vector2.zero, Banner, potionBanner.transform);
             potionText = Write("", new Vector2(-0.7f, 0f), 0.4f, Banner + 1, cream, potionBanner.transform);
             for (int s = 0; s < 3; s++) bannerStars[s] = Put(starSprite, new Vector2(1.6f + s * 0.4f, 0f), Banner + 2, potionBanner.transform);
             potionBanner.SetActive(false);
@@ -458,7 +474,7 @@ namespace RaizEFrasco.View
         {
             brew.Add(Plants[plant], grind);
             var color = Art.Rgb(PlantHex[plant]);
-            liquidTarget = Color.Lerp(liquidTarget, color, 0.65f);
+            liquidTarget = Color.Lerp(liquidTarget, color, 0.85f);
             Splash(color, 16);
             SpawnRipple(CauldronAt);
             sounds.Play(sounds.Plop, 0.6f);
@@ -584,6 +600,18 @@ namespace RaizEFrasco.View
                 swirl[i].color = light;
             }
 
+            bool stirring = Mathf.Abs(swirlSpeed) > 0.5f;
+            var froth = Color.Lerp(liquid.color, Color.white, 0.2f);
+            froth.a = 0.35f + 0.65f * Mathf.Clamp01(Mathf.Max(brew.Heat, Mathf.Abs(swirlSpeed) * 0.2f));
+            foam.color = froth;
+            if ((stirring || brew.Heat > 0.05f) && (foamWait -= dt) <= 0f) { foamWait = 0.35f; foam.flipX = !foam.flipX; }
+
+            // quanto a cor se afastou da água diz se há algo no caldeirão
+            float brewed = (Mathf.Abs(liquid.color.r - Water.r) + Mathf.Abs(liquid.color.g - Water.g) + Mathf.Abs(liquid.color.b - Water.b)) * 4f;
+            var shine = Color.Lerp(liquid.color, Color.white, 0.1f);
+            shine.a = Mathf.Lerp(0.05f, 0.45f, brewed) * (1f + 0.12f * Mathf.Sin(Time.time * 2.5f));
+            glow.color = shine;
+
             rippleWait -= dt;
             if (speed > 0.7f && rippleWait <= 0f) { SpawnRipple(spoon.position); rippleWait = 0.14f; }
             for (int i = 0; i < ripples.Length; i++)
@@ -598,7 +626,9 @@ namespace RaizEFrasco.View
             if (bubbleWait <= 0f)
             {
                 bubbleWait = 0.4f;
-                Emit(CauldronAt + new Vector2(Random.Range(-1.1f, 1.1f), Random.Range(-0.12f, 0.12f)), new Vector2(0f, 0.3f), 0f, 0.5f, 0.6f, light, 0.6f, Item);
+                var air = Color.Lerp(liquid.color, Color.white, 0.6f);
+                air.a = 0.8f;
+                Emit(CauldronAt + new Vector2(Random.Range(-1.1f, 1.1f), Random.Range(-0.12f, 0.12f)), new Vector2(0f, Random.Range(0.5f, 0.9f)), 0f, 1.1f, Random.Range(0.5f, 1.1f), air, 0f, Item, bubbleSprite);
             }
             Fade(sounds.Bubble, Mathf.Clamp01(speed / 6f) * 0.35f + brew.Heat * 0.1f, 6f);
         }
@@ -647,7 +677,15 @@ namespace RaizEFrasco.View
 
             float heat = brew.Heat;
             float flicker = Mathf.PerlinNoise(7.3f, Time.time * 4f);
-            fire.color = new Color(1f, 1f, 1f, Mathf.Clamp01(0.3f + heat * 0.7f + (flicker - 0.5f) * 0.25f));
+            fire.color = new Color(1f, 1f, 1f, Mathf.Clamp01(0.5f + heat * 0.5f + (flicker - 0.5f) * 0.25f));
+            var ember = Art.Rgb(0xff8a2a);
+            ember.a = (0.1f + 0.25f * heat) * (1f + (flicker - 0.5f) * 0.4f);
+            fireGlow.color = ember;
+            if (heat > 0f && (emberWait -= dt * heat * 2f) <= 0f)
+            {
+                emberWait = Random.Range(0.6f, 1.4f);
+                Emit(new Vector2(CauldronAt.x + Random.Range(-0.9f, 0.9f), FireY), new Vector2(Random.Range(-0.2f, 0.2f), Random.Range(0.6f, 1.2f)), 0f, 0.9f, 0.3f, Art.Rgb(0xffb43a));
+            }
             heatFill.transform.localScale = new Vector3(1f, heat, 1f);
             heatFill.transform.position = new Vector3(HeatAt.x, HeatAt.y - 1f + heat, 0f);
             heatFill.color = Color.Lerp(Art.Rgb(0xd9a32e), Art.Rgb(0xe8481c), heat);
@@ -779,7 +817,7 @@ namespace RaizEFrasco.View
             return 1f + 2.7f * u * u * u + 1.7f * u * u;
         }
 
-        void Emit(Vector2 at, Vector2 velocity, float gravity, float life, float size, Color color, float grow = 0f, int order = Effects)
+        void Emit(Vector2 at, Vector2 velocity, float gravity, float life, float size, Color color, float grow = 0f, int order = Effects, Sprite sprite = null)
         {
             ref var p = ref particles[nextParticle];
             nextParticle = (nextParticle + 1) % particles.Length;
@@ -791,6 +829,7 @@ namespace RaizEFrasco.View
             p.Alpha = color.a;
             p.View.transform.position = at;
             p.View.transform.localScale = Vector3.one * size;
+            p.View.sprite = sprite != null ? sprite : dotSprite;
             p.View.color = color;
             p.View.sortingOrder = order;
             p.View.enabled = true;

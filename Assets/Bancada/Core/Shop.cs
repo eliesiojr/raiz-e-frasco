@@ -43,11 +43,13 @@ namespace RaizEFrasco.Core
     public sealed class Haggle
     {
         public const int MaxHits = 3, MaxMisses = 2;
-        static readonly float[] Speeds = { 0.7f, 0.95f, 1.25f };
-        static readonly float[] Widths = { 0.26f, 0.18f, 0.12f };
+        const float HitBonus = 0.15f, MissPenalty = 0.2f, Floor = 0.6f; // frações do preço inicial
+        static readonly float[] Speeds = { 0.95f, 1.25f, 1.5f };
+        static readonly float[] Widths = { 0.17f, 0.12f, 0.085f };
+        static readonly float[] Drifts = { 0f, 0.12f, 0.2f }; // frações da barra por segundo
 
         readonly Random random;
-        float price, phase;
+        float price, phase, drift; // drift: fase do vaivém da zona
 
         public readonly int StartPrice;
         public int Hits { get; private set; }
@@ -70,7 +72,9 @@ namespace RaizEFrasco.Core
         void NewZone()
         {
             ZoneWidth = Widths[Hits];
-            ZoneCentre = ZoneWidth / 2f + (float)random.NextDouble() * (1f - ZoneWidth);
+            float room = 1f - ZoneWidth, at = (float)random.NextDouble() * room;
+            ZoneCentre = ZoneWidth / 2f + at;
+            drift = random.Next(2) == 0 ? at : 2f * room - at; // a segunda metade da fase anda para a esquerda
         }
 
         public void Tick(float dt)
@@ -78,14 +82,18 @@ namespace RaizEFrasco.Core
             if (Over) return;
             phase = (phase + dt * Speeds[Hits]) % 2f;
             Cursor = phase <= 1f ? phase : 2f - phase;
+            if (Drifts[Hits] <= 0f) return;
+            float room = 1f - ZoneWidth;
+            drift = (drift + dt * Drifts[Hits]) % (2f * room);
+            ZoneCentre = ZoneWidth / 2f + (drift <= room ? drift : 2f * room - drift);
         }
 
         public bool Strike()
         {
             if (Over) return false;
             bool hit = Math.Abs(Cursor - ZoneCentre) <= ZoneWidth / 2f;
-            if (hit) { Hits++; price += StartPrice * 0.15f; }
-            else { Misses++; price = Math.Max(price - StartPrice * 0.1f, StartPrice * 0.7f); }
+            if (hit) { Hits++; price += StartPrice * HitBonus; }
+            else { Misses++; price = Math.Max(price - StartPrice * MissPenalty, StartPrice * Floor); }
             if (!Over) NewZone();
             return hit;
         }

@@ -30,13 +30,14 @@ namespace RaizEFrasco.View
             return Sprite.Create(texture, new Rect(0, 0, w, h), new Vector2(0.5f, pivotY), ppu, 0, SpriteMeshType.FullRect);
         }
 
-        // pixels por unidade dos desenhos: o fundo (598 x 336) cobre a tela inteira
-        public const float ArtPpu = 33.6f;
+        // pixels por unidade dos desenhos: o fundo (1196 x 672) cobre a tela inteira
+        public const float ArtPpu = 67.2f;
 
         // shortcut: PNG guardado como .bytes para nao depender da importacao da Unity, trocar por sprites normais na arte final
         public static Sprite Load(string name, float pivotX = 0.5f, float pivotY = 0.5f)
         {
-            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            // bilinear: a tela não é um múltiplo inteiro do desenho, e o Point deixaria pixels de larguras diferentes
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             texture.LoadImage(Resources.Load<TextAsset>("Bancada/" + name).bytes);
             return Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(pivotX, pivotY), ArtPpu, 0, SpriteMeshType.FullRect);
         }
@@ -59,7 +60,7 @@ namespace RaizEFrasco.View
         {
             int w = Px(width, ppu), h = Px(height, ppu);
             return Make(w, h, color, (x, y) => InEllipse(x, y, w / 2f, h / 2f, w / 2f, h / 2f)
-                && !InEllipse(x, y, w / 2f, h / 2f, w / 2f - 2f, h / 2f - 2f), ppu);
+                && !InEllipse(x, y, w / 2f, h / 2f, w / 2f - 3f, h / 2f - 3f), ppu);
         }
 
         public static Sprite Box(float width, float height, Color color, int corner = 3)

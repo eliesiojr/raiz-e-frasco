@@ -13,7 +13,7 @@ namespace RaizEFrasco.View
         const int Room = 0, Person = 3, Front = 5, Panel = 10, Item = 12, Label = 16, Effects = 30, Held = 40, Dark = 60;
 
         const float RoomX = 30f, SlideTime = 0.35f, WalkTime = 1.1f, TextHeight = 0.38f, Flask = 0.66f;
-        const float PaperLeft = 17f; // px do desenho do balão ocupados pelo rabicho
+        const float PaperLeft = 34f; // px do desenho do balão ocupados pelo rabicho
         static readonly Vector2 ClientAt = new Vector2(-4.2f, -2.2f), BubbleAt = new Vector2(2.9f, 2.7f), BarAt = new Vector2(2.9f, 0.6f);
         static readonly Vector2 HaggleAt = new Vector2(0.9f, -0.35f), SellAt = new Vector2(2.9f, -0.35f), CancelAt = new Vector2(4.9f, -0.35f);
         static readonly Vector2 NoneAt = new Vector2(7.2f, -2.9f), SleepAt = new Vector2(2.9f, 1f), OfferedAt = new Vector2(-4.2f, -2.5f);
@@ -82,7 +82,7 @@ namespace RaizEFrasco.View
             panel = Group("panel", transform, Vector2.zero);
             var ruler = Art.Load("regua");
             bench.Put(ruler, BarAt, Panel, panel);
-            barLength = (ruler.texture.width - 8) / Art.ArtPpu;
+            barLength = (ruler.texture.width - 16) / Art.ArtPpu;
             zone = bench.Put(Art.Box(1f, 0.3f, Art.Rgb(0x4f9e3a), 0), BarAt, Panel + 1, panel);
             cursor = bench.Put(Art.Box(0.14f, 0.7f, cream, 0), BarAt, Panel + 2, panel);
             haggleButton = Button(sign, "Negociar", HaggleAt, panel).transform.parent.gameObject;
@@ -245,7 +245,8 @@ namespace RaizEFrasco.View
 
         void Strike()
         {
-            if (shop.Haggle.Strike())
+            bool hit = shop.Haggle.Strike();
+            if (hit)
             {
                 pop = 1f;
                 sounds.Play(sounds.Ting);
@@ -258,7 +259,7 @@ namespace RaizEFrasco.View
             cancelButton.SetActive(shop.CanCancel);
             haggleButton.SetActive(!shop.Haggle.Over);
             DrawHaggle();
-            SayPrice();
+            SayPrice(hit ? "Está bem. " : "Assim não! ");
         }
 
         void Sell()
@@ -281,11 +282,12 @@ namespace RaizEFrasco.View
 
         // ---------- bubble ----------
 
-        void SayPrice()
+        void SayPrice(string reaction = "")
         {
             var haggle = shop.Haggle;
             string text = "Pago " + haggle.Price + " moedas.";
             if (shop.Offered.EffectName == shop.Current.Also) text = "Serve, mas não é bem o que eu queria. " + text;
+            else if (!haggle.Over) text = reaction + text;
             if (haggle.Over) text += " Fechado nesse preço!";
             Say(text);
         }
@@ -461,7 +463,7 @@ namespace RaizEFrasco.View
             if (held >= 0) text = "Entregue ao cliente";
             else if (state == Client.Away && shop.ClientsLeft == 0) text = "Clique em Dormir para começar o próximo dia";
             else if (shop.Haggle != null)
-                text = shop.Haggle.Over ? "Clique em Vender para fechar" : "Negocie com a marca no verde, ou venda";
+                text = shop.Haggle.Over ? "Clique em Vender para fechar" : "Acerte o verde para subir o preço, ou venda já";
             else if (shop.Stock.Count == 0) text = "Sem poções: volte à bancada";
             else if (state == Client.Waiting) text = "Arraste uma poção até o cliente";
             else text = "Espere o cliente";

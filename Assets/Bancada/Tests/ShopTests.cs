@@ -19,7 +19,9 @@ namespace RaizEFrasco.Tests
 
         static void Aim(Haggle haggle, bool hit)
         {
-            for (int i = 0; i < 10000 && (Math.Abs(haggle.Cursor - haggle.ZoneCentre) < haggle.ZoneWidth / 2f - 0.005f) != hit; i++)
+            // folga de 0.005 para dentro (acerto) ou para fora (erro), medida com a zona onde está agora
+            float edge = hit ? -0.005f : 0.005f;
+            for (int i = 0; i < 10000 && (Math.Abs(haggle.Cursor - haggle.ZoneCentre) < haggle.ZoneWidth / 2f + edge) != hit; i++)
                 haggle.Tick(0.004f);
             Assert.That(haggle.Strike(), Is.EqualTo(hit));
         }
@@ -79,8 +81,41 @@ namespace RaizEFrasco.Tests
             var haggle = new Haggle(100, new Random(3));
             Aim(haggle, false);
             Aim(haggle, false);
-            Assert.That((haggle.Price, haggle.Over), Is.EqualTo((80, true)));
-            Assert.That(haggle.Price, Is.GreaterThanOrEqualTo(70));
+            Assert.That((haggle.Price, haggle.Over), Is.EqualTo((60, true)));
+        }
+
+        [Test]
+        public void HaggleHitsThenMiss()
+        {
+            var haggle = new Haggle(100, new Random(3));
+            Aim(haggle, true);
+            Aim(haggle, true);
+            Aim(haggle, false);
+            Assert.That((haggle.Price, haggle.Over), Is.EqualTo((110, false)));
+        }
+
+        [Test]
+        public void ZoneDriftsOnlyAfterTheFirstHit()
+        {
+            var directions = new System.Collections.Generic.HashSet<int>();
+            for (int seed = 0; seed < 20; seed++)
+            {
+                var haggle = new Haggle(100, new Random(seed));
+                float centre = haggle.ZoneCentre;
+                haggle.Tick(0.5f);
+                Assert.That(haggle.ZoneCentre, Is.EqualTo(centre));
+                Aim(haggle, true);
+                centre = haggle.ZoneCentre;
+                haggle.Tick(0.01f);
+                Assert.That(haggle.ZoneCentre, Is.Not.EqualTo(centre));
+                directions.Add(Math.Sign(haggle.ZoneCentre - centre));
+                for (int i = 0; i < 2000; i++)
+                {
+                    haggle.Tick(i % 100 == 0 ? 1.7f : 0.016f);
+                    Assert.That(haggle.ZoneCentre, Is.InRange(haggle.ZoneWidth / 2f - 1e-6f, 1f - haggle.ZoneWidth / 2f + 1e-6f));
+                }
+            }
+            Assert.That(directions.Count, Is.EqualTo(2));
         }
 
         [Test]
