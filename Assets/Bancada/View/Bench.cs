@@ -29,14 +29,17 @@ namespace RaizEFrasco.View
         static readonly int[] PlantHex = { 0xd03a2a, 0x9a5b34, 0xe8b52e, 0x6f9e4c };
 
         readonly Brew brew = new Brew();
+        internal readonly Shop shop = new Shop(new System.Random());
         readonly Grinder grinder = new Grinder();
         readonly List<N> preview = new List<N>(64);
 
-        Camera cam;
-        Sounds sounds;
+        internal Camera cam;
+        internal Sounds sounds;
+        Counter counter;
         Font font;
         Material unlit;
-        Sprite dotSprite, starSprite;
+        Sprite dotSprite;
+        internal Sprite starSprite;
         readonly Sprite[] plantSprites = new Sprite[4];
 
         Hold hold;
@@ -99,9 +102,7 @@ namespace RaizEFrasco.View
         // finished row
         readonly SpriteRenderer[] shelfPotions = new SpriteRenderer[8], shelfCorks = new SpriteRenderer[8];
         readonly SpriteRenderer[] shelfStars = new SpriteRenderer[24];
-        readonly Color[] rowColor = new Color[8];
-        readonly int[] rowStars = new int[8];
-        int rowCount, potionStars;
+        BrewResult flying; // poção pronta ainda a caminho da prateleira
 
         // shortcut: monta a bancada em qualquer cena, trocar por cena própria quando o jogo tiver outras telas
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -132,11 +133,15 @@ namespace RaizEFrasco.View
             BuildCauldron();
             BuildBellows();
             BuildFeedback();
+            counter = new GameObject("Loja").AddComponent<Counter>();
+            counter.Build(this);
         }
+
+        internal bool SonoDiscovered => brew.Effects[2].Discovered;
 
         // ---------- construction ----------
 
-        SpriteRenderer Put(Sprite sprite, Vector2 at, int order, Transform parent = null)
+        internal SpriteRenderer Put(Sprite sprite, Vector2 at, int order, Transform parent = null)
         {
             var renderer = new GameObject("s").AddComponent<SpriteRenderer>();
             renderer.transform.SetParent(parent != null ? parent : transform, false);
@@ -147,7 +152,7 @@ namespace RaizEFrasco.View
             return renderer;
         }
 
-        TextMesh Write(string text, Vector2 at, float height, int order, Color color, Transform parent = null)
+        internal TextMesh Write(string text, Vector2 at, float height, int order, Color color, Transform parent = null)
         {
             var mesh = new GameObject("t").AddComponent<TextMesh>();
             mesh.transform.SetParent(parent != null ? parent : transform, false);
@@ -321,7 +326,7 @@ namespace RaizEFrasco.View
 
         // ---------- frame ----------
 
-        static float Smooth(float rate, float dt) => 1f - Mathf.Exp(-rate * dt);
+        internal static float Smooth(float rate, float dt) => 1f - Mathf.Exp(-rate * dt);
 
         static Vector2 ClampEllipse(Vector2 p, Vector2 centre, float rx, float ry)
         {
@@ -330,7 +335,7 @@ namespace RaizEFrasco.View
             return k > 1f ? centre + d / k : p;
         }
 
-        static bool InBox(Vector2 p, float x, float y, float halfWidth, float halfHeight) =>
+        internal static bool InBox(Vector2 p, float x, float y, float halfWidth, float halfHeight) =>
             Mathf.Abs(p.x - x) <= halfWidth && Mathf.Abs(p.y - y) <= halfHeight;
 
         static bool OverCauldron(Vector2 p) => InBox(p, CauldronAt.x, -1.1f, 2f, 1.6f);
@@ -348,7 +353,7 @@ namespace RaizEFrasco.View
                 Vector2 screen = device.position.ReadValue();
                 mouse = cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 10f));
                 if (device.leftButton.wasPressedThisFrame) Press();
-                if (hold != Hold.None && (!device.leftButton.isPressed || device.leftButton.wasReleasedThisFrame)) Release(true);
+                if ((hold != Hold.None || counter.Holding) && (!device.leftButton.isPressed || device.leftButton.wasReleasedThisFrame)) Release(true);
             }
 
             UpdateGhost(dt);
@@ -358,6 +363,7 @@ namespace RaizEFrasco.View
             UpdateMap(dt);
             UpdateFeedback(dt);
             UpdateHint();
+            counter.Tick(mouse, dt);
             lastMouse = mouse;
         }
 
@@ -370,7 +376,7 @@ namespace RaizEFrasco.View
 
         void Press()
         {
-            if (hold != Hold.None) return;
+            if (hold != Hold.None || counter.Press(mouse)) return;
             lastMouse = mouse;
             engaged = false;
             for (int i = 0; i < 4; i++)
@@ -403,7 +409,11 @@ namespace RaizEFrasco.View
                 Splash(Water, 8);
                 sounds.Play(sounds.Plop);
             }
-            else if (InBox(mouse, BellowsX, handle.position.y + 0.1f, 1.3f, 0.7f)) { hold = Hold.Bellows; squeezeTarget = squeeze; }
+            else if (InBox(mouse, BellowsX, handle.position.y + 0.1f, 1.3f, 0.7f))
+            {
+                if (shop.Stock.Count + (flying != null ? 1 : 0) >= Shop.Capacity) ShowNotice("Prateleira cheia: venda uma poção na loja");
+                else { hold = Hold.Bellows; squeezeTarget = squeeze; }
+            }
             else if (OverCauldron(mouse)) hold = Hold.Spoon;
         }
 
@@ -435,6 +445,7 @@ namespace RaizEFrasco.View
                 }
             }
             hold = Hold.None;
+            counter.Release(drop, mouse);
         }
 
         void SetContentsOrder(int lift)
@@ -646,7 +657,7 @@ namespace RaizEFrasco.View
         {
             if (result.Effect == null)
             {
-                noticeTime = 2.5f;
+                ShowNotice("Nada aqui: leve a poção até um círculo");
                 sounds.Play(sounds.Puff, 0.5f);
                 for (int i = 0; i < 14; i++)
                     Emit(CauldronAt + new Vector2(Random.Range(-0.9f, 0.9f), 0f), new Vector2(Random.Range(-0.4f, 0.4f), Random.Range(0.5f, 1.4f)),
@@ -655,8 +666,8 @@ namespace RaizEFrasco.View
             }
             if (potionTime >= 0f) Store();
             potionTime = 0f;
-            potionStars = result.Stars;
-            potion.color = Art.Rgb(result.Effect.Name == "Fogo" ? 0xf0602a : result.Effect.Name == "Cura" ? 0x5fc04e : 0xa57be0);
+            flying = result;
+            potion.color = PotionColor(result.Effect.Name);
             potion.transform.localScale = Vector3.zero;
             potion.enabled = potionCork.enabled = true;
             potionText.text = "Poção de " + result.Effect.Name;
@@ -670,31 +681,39 @@ namespace RaizEFrasco.View
             pauseUntil = Time.unscaledTime + 0.06f;
         }
 
-        static Color StarColor(bool filled) => filled ? Art.Rgb(0xffd34a) : new Color(0.25f, 0.18f, 0.14f, 1f);
+        internal static Color StarColor(bool filled) => filled ? Art.Rgb(0xffd34a) : new Color(0.25f, 0.18f, 0.14f, 1f);
+
+        internal static Color PotionColor(string effect) => Art.Rgb(effect == "Fogo" ? 0xf0602a : effect == "Cura" ? 0x5fc04e : 0xa57be0);
+
+        void ShowNotice(string text)
+        {
+            notice.text = text;
+            noticeTime = 2.5f;
+        }
 
         void Store()
         {
-            if (rowCount == 8)
-            {
-                System.Array.Copy(rowColor, 1, rowColor, 0, 7);
-                System.Array.Copy(rowStars, 1, rowStars, 0, 7);
-                rowCount = 7;
-            }
-            rowColor[rowCount] = potion.color;
-            rowStars[rowCount] = potionStars;
-            rowCount++;
-            for (int i = 0; i < rowCount; i++)
-            {
-                shelfPotions[i].enabled = shelfCorks[i].enabled = true;
-                shelfPotions[i].color = rowColor[i];
-                for (int s = 0; s < 3; s++)
-                {
-                    shelfStars[i * 3 + s].enabled = true;
-                    shelfStars[i * 3 + s].color = StarColor(s < rowStars[i]);
-                }
-            }
+            shop.Add(new Potion(flying.Effect.Name, flying.Stars));
+            flying = null;
             potion.enabled = potionCork.enabled = false;
             potionTime = -1f;
+            StockChanged();
+        }
+
+        internal void StockChanged()
+        {
+            for (int i = 0; i < Shop.Capacity; i++)
+            {
+                bool there = i < shop.Stock.Count;
+                shelfPotions[i].enabled = shelfCorks[i].enabled = there;
+                if (there) shelfPotions[i].color = PotionColor(shop.Stock[i].EffectName);
+                for (int s = 0; s < 3; s++)
+                {
+                    shelfStars[i * 3 + s].enabled = there;
+                    if (there) shelfStars[i * 3 + s].color = StarColor(s < shop.Stock[i].Stars);
+                }
+            }
+            counter.Refresh();
         }
 
         void UpdateMap(float dt)
@@ -817,7 +836,7 @@ namespace RaizEFrasco.View
             else
             {
                 float t = Mathf.SmoothStep(0f, 1f, (potionTime - 1.2f) / 0.5f);
-                potion.transform.position = Vector2.Lerp(shown, RowSlot(Mathf.Min(rowCount, 7)), t);
+                potion.transform.position = Vector2.Lerp(shown, RowSlot(Mathf.Min(shop.Stock.Count, 7)), t);
                 potion.transform.localScale = Vector3.one * Mathf.Lerp(PotionSize, ShelfFlask, t);
                 if (potionTime >= 1.7f) Store();
             }
