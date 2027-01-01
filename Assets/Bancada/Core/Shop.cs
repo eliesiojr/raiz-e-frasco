@@ -125,6 +125,33 @@ namespace RaizEFrasco.Core
         public IReadOnlyList<Potion> Stock => stock;
         public bool Full => stock.Count >= Capacity;
 
+        /// <summary>Ervas trazidas da masmorra (ainda sem receita que as use).</summary>
+        public int Embauba { get; private set; }
+        public int Jatoba { get; private set; }
+
+        /// <summary>Tira do estoque as melhores poções do efeito, para levar à masmorra.</summary>
+        public List<Potion> Take(string effect, int max)
+        {
+            var taken = new List<Potion>();
+            while (taken.Count < max)
+            {
+                Potion best = null;
+                foreach (var p in stock)
+                    if (p != Offered && p.EffectName == effect && (best == null || p.Stars > best.Stars)) best = p;
+                if (best == null) break;
+                stock.Remove(best);
+                taken.Add(best);
+            }
+            return taken;
+        }
+
+        public void Bring(int gold, int embauba, int jatoba)
+        {
+            Gold += gold;
+            Embauba += embauba;
+            Jatoba += jatoba;
+        }
+
         public bool Add(Potion potion)
         {
             if (Full) return false;

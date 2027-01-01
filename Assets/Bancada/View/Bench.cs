@@ -36,6 +36,7 @@ namespace RaizEFrasco.View
         internal Camera cam;
         internal Sounds sounds;
         Counter counter;
+        Forest forest;
         Font font;
         Material unlit;
         Sprite dotSprite;
@@ -138,6 +139,8 @@ namespace RaizEFrasco.View
             BuildFeedback();
             counter = new GameObject("Loja").AddComponent<Counter>();
             counter.Build(this);
+            forest = new GameObject("Mata").AddComponent<Forest>();
+            forest.Build(this);
         }
 
         internal bool SonoDiscovered => brew.Effects[2].Discovered;
@@ -340,6 +343,34 @@ namespace RaizEFrasco.View
             potion.enabled = potionCork.enabled = false;
         }
 
+        internal Transform Group(string name, Transform parent, Vector2 at)
+        {
+            var group = new GameObject(name).transform;
+            group.SetParent(parent, false);
+            group.localPosition = at;
+            return group;
+        }
+
+        internal TextMesh Button(Sprite sign, string text, Vector2 at, Transform parent, float height = 0.3f)
+        {
+            var button = Group(text, parent, at);
+            Put(sign, Vector2.zero, Item, button);
+            return Write(text, Vector2.zero, height, Label, Art.Rgb(0xfff0d0), button);
+        }
+
+        internal void EnterForest()
+        {
+            sounds.Grit.volume = sounds.Bubble.volume = sounds.Whoosh.volume = 0f;
+            counter.ShowHud(false);
+            forest.Open();
+        }
+
+        internal void LeaveForest()
+        {
+            counter.ShowHud(true);
+            StockChanged();
+        }
+
         // ---------- frame ----------
 
         internal static float Smooth(float rate, float dt) => 1f - Mathf.Exp(-rate * dt);
@@ -368,6 +399,11 @@ namespace RaizEFrasco.View
             {
                 Vector2 screen = device.position.ReadValue();
                 mouse = cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 10f));
+            }
+            // na mata, a bancada e a loja ficam paradas
+            if (forest.Active) { forest.Tick(mouse, dt); return; }
+            if (device != null)
+            {
                 if (device.leftButton.wasPressedThisFrame) Press();
                 if ((hold != Hold.None || counter.Holding) && (!device.leftButton.isPressed || device.leftButton.wasReleasedThisFrame)) Release(true);
             }

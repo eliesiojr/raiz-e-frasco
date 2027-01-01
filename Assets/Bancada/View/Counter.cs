@@ -18,7 +18,7 @@ namespace RaizEFrasco.View
         static readonly Vector2 HaggleAt = new Vector2(0.9f, -0.35f), SellAt = new Vector2(2.9f, -0.35f), CancelAt = new Vector2(4.9f, -0.35f);
         static readonly Vector2 NoneAt = new Vector2(7.2f, -2.9f), SleepAt = new Vector2(2.9f, 1f), OfferedAt = new Vector2(-4.2f, -2.5f);
         // na tela, iguais nas duas salas
-        static readonly Vector2 DoorAt = new Vector2(7.7f, -0.7f), DayAt = new Vector2(6.3f, 4.6f), CoinAt = new Vector2(7.4f, 4.6f), GoldAt = new Vector2(8.1f, 4.6f);
+        static readonly Vector2 DoorAt = new Vector2(7.7f, -0.7f), MataAt = new Vector2(7.7f, -1.5f), DayAt = new Vector2(6.3f, 4.6f), CoinAt = new Vector2(7.4f, 4.6f), GoldAt = new Vector2(8.1f, 4.6f);
 
         Bench bench;
         Shop shop;
@@ -54,6 +54,7 @@ namespace RaizEFrasco.View
         float night = -1f;
 
         internal bool Holding => held >= 0;
+        internal void ShowHud(bool show) => hud.gameObject.SetActive(show);
         bool Busy => slide < 1f || night >= 0f;
 
         internal void Build(Bench owner)
@@ -72,30 +73,30 @@ namespace RaizEFrasco.View
             client.enabled = false;
             bench.Put(Art.Load("balcao", 0.5f, 0f), new Vector2(0f, -5f), Front, transform);
 
-            bubble = Group("bubble", transform, BubbleAt);
+            bubble = bench.Group("bubble", transform, BubbleAt);
             var balloon = Art.Load("balao");
             bench.Put(balloon, Vector2.zero, Panel, bubble);
             wrapAt = (int)(((balloon.texture.width - PaperLeft) / Art.ArtPpu - 0.6f) / (TextHeight * 0.55f));
             words = bench.Write("", new Vector2(PaperLeft / 2f / Art.ArtPpu, 0f), TextHeight, Label, ink, bubble);
             bubble.gameObject.SetActive(false);
 
-            panel = Group("panel", transform, Vector2.zero);
+            panel = bench.Group("panel", transform, Vector2.zero);
             var ruler = Art.Load("regua");
             bench.Put(ruler, BarAt, Panel, panel);
             barLength = (ruler.texture.width - 16) / Art.ArtPpu;
             zone = bench.Put(Art.Box(1f, 0.3f, Art.Rgb(0x4f9e3a), 0), BarAt, Panel + 1, panel);
             cursor = bench.Put(Art.Box(0.14f, 0.7f, cream, 0), BarAt, Panel + 2, panel);
-            haggleButton = Button(sign, "Negociar", HaggleAt, panel).transform.parent.gameObject;
-            Button(sign, "Vender", SellAt, panel);
-            cancelButton = Button(sign, "Cancelar", CancelAt, panel).transform.parent.gameObject;
+            haggleButton = bench.Button(sign, "Negociar", HaggleAt, panel).transform.parent.gameObject;
+            bench.Button(sign, "Vender", SellAt, panel);
+            cancelButton = bench.Button(sign, "Cancelar", CancelAt, panel).transform.parent.gameObject;
             panel.gameObject.SetActive(false);
 
-            noneButton = Button(sign, "Não tenho", NoneAt, transform, 0.26f).transform.parent.gameObject;
+            noneButton = bench.Button(sign, "Não tenho", NoneAt, transform, 0.26f).transform.parent.gameObject;
             noneButton.SetActive(false);
 
-            closed = Group("closed", transform, Vector2.zero);
+            closed = bench.Group("closed", transform, Vector2.zero);
             bench.Write("Por hoje é só.", new Vector2(SleepAt.x, 2.2f), 0.6f, Label, cream, closed);
-            Button(sign, "Dormir", SleepAt, closed);
+            bench.Button(sign, "Dormir", SleepAt, closed);
             closed.gameObject.SetActive(false);
 
             var flask = Art.Load("frasco");
@@ -114,8 +115,9 @@ namespace RaizEFrasco.View
 
             hint = bench.Write("", new Vector2(0f, -4.6f), 0.3f, Label, cream, transform);
 
-            hud = Group("hud", transform, new Vector2(-RoomX, 0f));
-            door = Button(sign, "Loja", DoorAt, hud);
+            hud = bench.Group("hud", transform, new Vector2(-RoomX, 0f));
+            door = bench.Button(sign, "Loja", DoorAt, hud);
+            bench.Button(sign, "Mata", MataAt, hud);
             var coin = Art.Load("moeda");
             day = bench.Write("Dia " + shop.Day, DayAt, 0.36f, Label, cream, hud);
             bench.Put(coin, CoinAt, Item, hud);
@@ -133,21 +135,6 @@ namespace RaizEFrasco.View
             Refresh();
         }
 
-        Transform Group(string name, Transform parent, Vector2 at)
-        {
-            var group = new GameObject(name).transform;
-            group.SetParent(parent, false);
-            group.localPosition = at;
-            return group;
-        }
-
-        TextMesh Button(Sprite sign, string text, Vector2 at, Transform parent, float height = 0.3f)
-        {
-            var button = Group(text, parent, at);
-            bench.Put(sign, Vector2.zero, Item, button);
-            return bench.Write(text, Vector2.zero, height, Label, Art.Rgb(0xfff0d0), button);
-        }
-
         static Vector2 Slot(int i) => new Vector2(-1.9f + i, -2.9f);
 
         static bool Over(Vector2 p, Vector2 button) => Bench.InBox(p, button.x, button.y, 0.85f, 0.32f);
@@ -158,6 +145,12 @@ namespace RaizEFrasco.View
         internal bool Press(Vector2 mouse)
         {
             if (Busy) return true;
+            if (Over(mouse - new Vector2(bench.cam.transform.position.x, 0f), MataAt))
+            {
+                sounds.Play(sounds.Pop);
+                bench.EnterForest();
+                return true;
+            }
             if (Over(mouse - new Vector2(bench.cam.transform.position.x, 0f), DoorAt))
             {
                 open = !open;
